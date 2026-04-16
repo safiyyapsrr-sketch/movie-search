@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CineSearch — Smart Movie Finder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    /* ── RESET & BASE ────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #080a0f;
+      --surface:   #10141d;
+      --border:    rgba(255,255,255,0.07);
+      --accent:    #e8c46a;
+      --accent2:   #e8876a;
+      --text:      #e8e4dc;
+      --muted:     #6b7385;
+      --card-bg:   #12161f;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 300;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── BACKGROUND GRAIN ──────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── HEADER ──────────────────────────────────── */
+    header {
+      position: relative;
+      padding: 60px 40px 40px;
+      text-align: center;
+      z-index: 1;
+    }
+
+    .logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(56px, 10vw, 96px);
+      letter-spacing: 6px;
+      line-height: 1;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .tagline {
+      margin-top: 8px;
+      font-size: 13px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* ── SEARCH AREA ──────────────────────────────── */
+    .search-wrap {
+      position: relative;
+      z-index: 10;
+      max-width: 640px;
+      margin: 36px auto 0;
+      padding: 0 24px;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 20px;
+      color: var(--muted);
+      font-size: 18px;
+      pointer-events: none;
+    }
+
+    #searchInput {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px 18px 52px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 16px;
+      font-weight: 400;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+
+    #searchInput::placeholder { color: var(--muted); }
+
+    #searchInput:focus {
+      border-color: rgba(232,196,106,0.4);
+      box-shadow: 0 0 0 3px rgba(232,196,106,0.08), 0 20px 60px rgba(0,0,0,0.4);
+      border-radius: 14px 14px 0 0;
+    }
+
+    /* ── AUTOCOMPLETE DROPDOWN ────────────────────── */
+    #autocompleteList {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0; right: 0;
+      background: var(--surface);
+      border: 1px solid rgba(232,196,106,0.3);
+      border-top: none;
+      border-radius: 0 0 14px 14px;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    }
+
+    #autocompleteList.visible { display: block; }
+
+    .ac-item {
+      padding: 13px 20px 13px 52px;
+      font-size: 14px;
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .ac-item::before {
+      content: '↗';
+      color: var(--muted);
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+
+    .ac-item:hover, .ac-item.active {
+      background: rgba(232,196,106,0.08);
+      color: var(--accent);
+    }
+
+    .ac-item:hover::before, .ac-item.active::before {
+      color: var(--accent);
+    }
+
+    /* ── STATUS BAR ───────────────────────────────── */
+    #statusBar {
+      text-align: center;
+      padding: 24px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 0.5px;
+      min-height: 40px;
+      position: relative;
+      z-index: 1;
+    }
+
+    #statusBar .count {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    /* ── SPINNER ──────────────────────────────────── */
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── RESULTS GRID ─────────────────────────────── */
+    #results {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 20px;
+      padding: 28px 40px 60px;
+      max-width: 1400px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── MOVIE CARD ───────────────────────────────── */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.25s cubic-bezier(.23,1,.32,1),
+                  box-shadow 0.25s,
+                  border-color 0.25s;
+      animation: cardIn 0.35s ease both;
+    }
+
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .card:nth-child(1) { animation-delay: 0.03s; }
+    .card:nth-child(2) { animation-delay: 0.06s; }
+    .card:nth-child(3) { animation-delay: 0.09s; }
+    .card:nth-child(4) { animation-delay: 0.12s; }
+    .card:nth-child(5) { animation-delay: 0.15s; }
+    .card:nth-child(6) { animation-delay: 0.18s; }
+
+    .card:hover {
+      transform: translateY(-6px);
+      border-color: rgba(232,196,106,0.3);
+      box-shadow: 0 20px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(232,196,106,0.1);
+    }
+
+    .card-img {
+      width: 100%;
+      aspect-ratio: 2/3;
+      object-fit: cover;
+      display: block;
+      background: var(--surface);
+    }
+
+    .card-img-placeholder {
+      width: 100%;
+      aspect-ratio: 2/3;
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 40px;
+    }
+
+    .card-body {
+      padding: 14px 14px 16px;
+    }
+
+    .card-title {
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500;
+      font-size: 14px;
+      line-height: 1.35;
+      color: var(--text);
+      margin-bottom: 6px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-title .hl {
+      color: var(--accent);
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .card-year {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .card-rating {
+      font-size: 11px;
+      background: rgba(232,196,106,0.12);
+      color: var(--accent);
+      padding: 2px 7px;
+      border-radius: 20px;
+      font-weight: 500;
+    }
+
+    .card-genre {
+      font-size: 11px;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 20px;
+    }
+
+    /* ── EMPTY / ERROR STATES ─────────────────────── */
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--muted);
+    }
+
+    .empty-state .emoji {
+      font-size: 48px;
+      display: block;
+      margin-bottom: 16px;
+    }
+
+    .empty-state h3 {
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .empty-state p {
+      font-size: 14px;
+    }
+
+    /* ── HERO STATE (before any search) ──────────── */
+    #hero {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+      font-size: 14px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+
+    .pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 30px;
+      padding: 8px 16px;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    .pill:hover {
+      border-color: rgba(232,196,106,0.4);
+      color: var(--accent);
+    }
+
+    /* ── RESPONSIVE ───────────────────────────────── */
+    @media (max-width: 600px) {
+      header { padding: 40px 20px 24px; }
+      #results { padding: 20px 16px 48px; gap: 14px; }
+      #results { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">CineSearch</div>
+  <p class="tagline">MongoDB Atlas Search · Autocomplete · Fuzzy Match</p>
+</header>
+
+<!-- SEARCH -->
+<div class="search-wrap">
+  <div class="search-box">
+    <span class="search-icon">⌕</span>
+    <input
+      id="searchInput"
+      type="text"
+      placeholder="Try 'Inception', 'Gofather', 'scifi war'..."
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <div id="autocompleteList"></div>
+  </div>
+</div>
+
+<!-- STATUS -->
+<div id="statusBar"></div>
+
+<!-- HERO (shown before search) -->
+<div id="hero">
+  <p>Search across thousands of movies — even with typos</p>
+  <div class="hero-pills">
+    <span class="pill" onclick="triggerSearch('Inception')">Inception</span>
+    <span class="pill" onclick="triggerSearch('Godfather')">Godfather</span>
+    <span class="pill" onclick="triggerSearch('Interstellar')">Interstellar</span>
+    <span class="pill" onclick="triggerSearch('Matrix')">Matrix</span>
+    <span class="pill" onclick="triggerSearch('Avengers')">Avengers</span>
+    <span class="pill" onclick="triggerSearch('Schindler')">Schindler's List</span>
+  </div>
+</div>
+
+<!-- RESULTS -->
+<div id="results"></div>
+
+<script>
+// ── STATE ────────────────────────────────────────────
+let debounceTimer      = null;
+let acDebounceTimer    = null;
+let activeAcIndex      = -1;
+let acItems            = [];
+let currentQuery       = "";
+
+// ── DOM REFS ─────────────────────────────────────────
+const input    = document.getElementById("searchInput");
+const acList   = document.getElementById("autocompleteList");
+const results  = document.getElementById("results");
+const statusBar= document.getElementById("statusBar");
+const hero     = document.getElementById("hero");
+
+// ── UTILS ─────────────────────────────────────────────
+function highlight(text, query) {
+  if (!query) return text;
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`(${escaped})`, "gi"),
+    '<span class="hl">$1</span>');
+}
+
+function setStatus(html) {
+  statusBar.innerHTML = html;
+}
+
+function showHero(visible) {
+  hero.style.display = visible ? "block" : "none";
+}
+
+// ── AUTOCOMPLETE ──────────────────────────────────────
+async function fetchAutocomplete(q) {
+  if (q.length < 2) { hideAc(); return; }
+  try {
+    const res  = await fetch("/autocomplete?q=" + encodeURIComponent(q));
+    const data = await res.json();
+    renderAc(data, q);
+  } catch { hideAc(); }
+}
+
+function renderAc(titles, q) {
+  acItems = titles;
+  activeAcIndex = -1;
+
+  if (!titles.length) { hideAc(); return; }
+
+  acList.innerHTML = titles.map((t, i) =>
+    `<div class="ac-item" data-idx="${i}">${highlight(t, q)}</div>`
+  ).join("");
+
+  acList.classList.add("visible");
+
+  acList.querySelectorAll(".ac-item").forEach(el => {
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      const title = acItems[+el.dataset.idx];
+      input.value = title;
+      hideAc();
+      doSearch(title);
+    });
+  });
+}
+
+function hideAc() {
+  acList.classList.remove("visible");
+  acItems = [];
+  activeAcIndex = -1;
+}
+
+function navigateAc(dir) {
+  const els = acList.querySelectorAll(".ac-item");
+  if (!els.length) return;
+  els[activeAcIndex]?.classList.remove("active");
+  activeAcIndex = (activeAcIndex + dir + els.length) % els.length;
+  els[activeAcIndex].classList.add("active");
+}
+
+// ── SEARCH ────────────────────────────────────────────
+async function doSearch(q) {
+  q = q.trim();
+  if (!q) { clearAll(); return; }
+
+  currentQuery = q;
+  showHero(false);
+  setStatus(`<span class="spinner"></span> Searching Atlas…`);
+  results.innerHTML = "";
+
+  try {
+    const res  = await fetch("/search?q=" + encodeURIComponent(q));
+    const data = await res.json();
+
+    if (data.error) throw new Error(data.error);
+
+    if (!data.length) {
+      setStatus("No results found");
+      results.innerHTML = `
+        <div class="empty-state">
+          <span class="emoji">🎬</span>
+          <h3>No movies found for "${q}"</h3>
+          <p>Try a different spelling or a shorter query</p>
+        </div>`;
+      return;
+    }
+
+    setStatus(`Found <span class="count">${data.length}</span> result${data.length !== 1 ? "s" : ""} for "<strong>${q}</strong>"`);
+    renderCards(data, q);
+  } catch (err) {
+    setStatus("⚠ Error connecting to server");
+    results.innerHTML = `
+      <div class="empty-state">
+        <span class="emoji">⚠️</span>
+        <h3>Server error</h3>
+        <p>${err.message}</p>
+      </div>`;
+  }
+}
+
+function renderCards(movies, q) {
+  results.innerHTML = movies.map(movie => {
+    const title  = highlight(movie.title || "Untitled", q);
+    const year   = movie.year || "";
+    const rating = movie.imdb?.rating ? `⭐ ${movie.imdb.rating}` : "";
+    const genre  = movie.genres?.[0] || "";
+    const poster = movie.poster
+      ? `<img class="card-img" src="${movie.poster}" alt="${movie.title}" loading="lazy" onerror="this.outerHTML='<div class=card-img-placeholder>🎬</div>'">`
+      : `<div class="card-img-placeholder">🎬</div>`;
+
+    return `
+      <div class="card">
+        ${poster}
+        <div class="card-body">
+          <div class="card-title">${title}</div>
+          <div class="card-meta">
+            ${year   ? `<span class="card-year">${year}</span>` : ""}
+            ${rating ? `<span class="card-rating">${rating}</span>` : ""}
+            ${genre  ? `<span class="card-genre">${genre}</span>` : ""}
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function clearAll() {
+  results.innerHTML = "";
+  setStatus("");
+  showHero(true);
+  hideAc();
+}
+
+// Quick-search from hero pills
+function triggerSearch(term) {
+  input.value = term;
+  doSearch(term);
+}
+
+// ── EVENT LISTENERS ────────────────────────────────────
+input.addEventListener("input", () => {
+  const q = input.value.trim();
+
+  // Autocomplete — fast, 150ms debounce
+  clearTimeout(acDebounceTimer);
+  acDebounceTimer = setTimeout(() => fetchAutocomplete(q), 150);
+
+  // Full search — 350ms debounce
+  clearTimeout(debounceTimer);
+  if (!q) { clearAll(); return; }
+  debounceTimer = setTimeout(() => doSearch(q), 350);
+});
+
+input.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown")  { e.preventDefault(); navigateAc(1); }
+  if (e.key === "ArrowUp")    { e.preventDefault(); navigateAc(-1); }
+  if (e.key === "Enter") {
+    e.preventDefault();
+    if (activeAcIndex >= 0 && acItems[activeAcIndex]) {
+      input.value = acItems[activeAcIndex];
+    }
+    hideAc();
+    doSearch(input.value);
+  }
+  if (e.key === "Escape")     hideAc();
+});
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".search-wrap")) hideAc();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+{
+  "mappings": {
+    "dynamic": false,
+    "fields": {
+      "title": [
+        {
+          "type": "string",
+          "analyzer": "lucene.standard"
+        },
+        {
+          "type": "autocomplete",
+          "analyzer": "lucene.standard",
+          "tokenization": "edgeGram",
+          "minGrams": 2,
+          "maxGrams": 15,
+          "foldDiacritics": true
+        }
+      ],
+      "plot": [
+        {
+          "type": "string",
+          "analyzer": "lucene.standard"
+        }
+      ],
+      "genres": [
+        {
+          "type": "string",
+          "analyzer": "lucene.standard"
+        }
+      ]
+    }
+  }
+}
